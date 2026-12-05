@@ -1,0 +1,104 @@
+metric_key,company,fy,value,unit,pdf_page,document,note
+energy_total,Wipro,2024-25,756175527.8,MJ,28,wipro_brsr.pdf,
+energy_total,Wipro,2023-24,732124678,MJ,28,wipro_brsr.pdf,
+energy_renew_elec,Wipro,2024-25,588140791.6,MJ,28,wipro_brsr.pdf,
+energy_renew_elec,Wipro,2023-24,520487233,MJ,28,wipro_brsr.pdf,
+energy_nonrenew_elec,Wipro,2024-25,116279477,MJ,28,wipro_brsr.pdf,
+energy_nonrenew_elec,Wipro,2023-24,162967923,MJ,28,wipro_brsr.pdf,
+energy_fuel,Wipro,2024-25,41493714.7,MJ,28,wipro_brsr.pdf,non-renewable fuel
+energy_fuel,Wipro,2023-24,37928403,MJ,28,wipro_brsr.pdf,non-renewable fuel
+energy_intensity_area,Wipro,2024-25,88.36,kWh/sq m,28,wipro_brsr.pdf,
+energy_intensity_area,Wipro,2023-24,83.95,kWh/sq m,28,wipro_brsr.pdf,
+scope1,Wipro,2024-25,8046,tCO2e,31,wipro_brsr.pdf,
+scope1,Wipro,2023-24,6515.4,tCO2e,31,wipro_brsr.pdf,
+scope2,Wipro,2024-25,23416,tCO2e,31,wipro_brsr.pdf,
+scope2,Wipro,2023-24,32412.51,tCO2e,31,wipro_brsr.pdf,
+scope3,Wipro,2024-25,188224,tCO2e,34,wipro_brsr.pdf,FY24 restated; boundary changed
+scope3,Wipro,2023-24,172188,tCO2e,34,wipro_brsr.pdf,FY24 restated; boundary changed
+ghg_intensity_area,Wipro,2024-25,13.26,kgCO2/sq m,31,wipro_brsr.pdf,
+ghg_intensity_area,Wipro,2023-24,16.07,kgCO2/sq m,31,wipro_brsr.pdf,
+nox,Wipro,2024-25,25.74,tonnes,30,wipro_brsr.pdf,
+nox,Wipro,2023-24,26.93,tonnes,30,wipro_brsr.pdf,
+sox,Wipro,2024-25,2.81,tonnes,30,wipro_brsr.pdf,
+sox,Wipro,2023-24,6.04,tonnes,30,wipro_brsr.pdf,
+pm,Wipro,2024-25,3.17,tonnes,30,wipro_brsr.pdf,
+pm,Wipro,2023-24,1.48,tonnes,30,wipro_brsr.pdf,
+water_withdrawal,Wipro,2024-25,1308480,kL,29,wipro_brsr.pdf,
+water_withdrawal,Wipro,2023-24,1033818,kL,29,wipro_brsr.pdf,
+water_consumption,Wipro,2024-25,1307531,kL,29,wipro_brsr.pdf,
+water_consumption,Wipro,2023-24,1033262,kL,29,wipro_brsr.pdf,
+water_ground,Wipro,2024-25,16342,kL,29,wipro_brsr.pdf,
+water_ground,Wipro,2023-24,37749,kL,29,wipro_brsr.pdf,
+water_thirdparty,Wipro,2024-25,1292138,kL,29,wipro_brsr.pdf,
+water_thirdparty,Wipro,2023-24,996070,kL,29,wipro_brsr.pdf,
+water_discharge,Wipro,2024-25,949,kL,29,wipro_brsr.pdf,
+water_discharge,Wipro,2023-24,556,kL,29,wipro_brsr.pdf,
+water_intensity_pp,Wipro,2024-25,75.53,L/person/day,29,wipro_brsr.pdf,
+water_intensity_pp,Wipro,2023-24,120,L/person/day,29,wipro_brsr.pdf,
+waste_total,Wipro,2024-25,13541,tonnes,32,wipro_brsr.pdf,
+waste_total,Wipro,2023-24,5913,tonnes,32,wipro_brsr.pdf,
+waste_plastic,Wipro,2024-25,97,tonnes,32,wipro_brsr.pdf,
+waste_plastic,Wipro,2023-24,77,tonnes,32,wipro_brsr.pdf,
+waste_ewaste,Wipro,2024-25,171,tonnes,32,wipro_brsr.pdf,
+waste_ewaste,Wipro,2023-24,363,tonnes,32,wipro_brsr.pdf,
+waste_hazard,Wipro,2024-25,28,tonnes,32,wipro_brsr.pdf,other hazardous waste
+waste_hazard,Wipro,2023-24,29,tonnes,32,wipro_brsr.pdf,other hazardous waste
+waste_cd,Wipro,2024-25,8888,tonnes,32,wipro_brsr.pdf,
+waste_cd,Wipro,2023-24,2240,tonnes,32,wipro_brsr.pdf,
+waste_recycled,Wipro,2024-25,4833,tonnes,32,wipro_brsr.pdf,"recycled row, not total recovered"
+waste_recycled,Wipro,2023-24,3131,tonnes,32,wipro_brsr.pdf,"recycled row, not total recovered"
+waste_landfill,Wipro,2024-25,8646,tonnes,32,wipro_brsr.pdf,
+waste_landfill,Wipro,2023-24,2302,tonnes,32,wipro_brsr.pdf,
+emp_perm_total,Wipro,2024-25,225306,persons,4,wipro_brsr.pdf,FY24 from p.19; p.25 says 225382 (source conflict)
+emp_perm_total,Wipro,2023-24,225381,persons,4,wipro_brsr.pdf,FY24 from p.19; p.25 says 225382 (source conflict)
+emp_perm_female,Wipro,2024-25,83666,persons,4,wipro_brsr.pdf,FY24 from p.19
+emp_perm_female,Wipro,2023-24,82595,persons,4,wipro_brsr.pdf,FY24 from p.19
+emp_total,Wipro,2024-25,235415,persons,4,wipro_brsr.pdf,FY24 from p.25
+emp_total,Wipro,2023-24,235931,persons,4,wipro_brsr.pdf,FY24 from p.25
+emp_disabled,Wipro,2024-25,2080,persons,4,wipro_brsr.pdf,FY24 not reported; total incl. other than permanent
+board_women,Wipro,2024-25,2,persons,4,wipro_brsr.pdf,2 of 9 directors; FY24 not reported
+turnover_rate,Wipro,2024-25,14.81,%,4,wipro_brsr.pdf,"voluntary attrition, IT Services"
+turnover_rate,Wipro,2023-24,13.95,%,4,wipro_brsr.pdf,"voluntary attrition, IT Services"
+training_skill,Wipro,2024-25,94.73,%,19,wipro_brsr.pdf,
+training_skill,Wipro,2023-24,82.49,%,19,wipro_brsr.pdf,
+training_hs,Wipro,2024-25,47.3,%,19,wipro_brsr.pdf,
+training_hs,Wipro,2023-24,14.53,%,19,wipro_brsr.pdf,
+wellbeing_spend,Wipro,2024-25,1.0,% of revenue,18,wipro_brsr.pdf,
+wellbeing_spend,Wipro,2023-24,1.04,% of revenue,18,wipro_brsr.pdf,
+ltifr,Wipro,2024-25,0.27,per million person-hours,21,wipro_brsr.pdf,
+ltifr,Wipro,2023-24,0.18,per million person-hours,21,wipro_brsr.pdf,
+injuries_recordable,Wipro,2024-25,102,count,21,wipro_brsr.pdf,
+injuries_recordable,Wipro,2023-24,66,count,21,wipro_brsr.pdf,
+fatalities,Wipro,2024-25,1,count,21,wipro_brsr.pdf,
+fatalities,Wipro,2023-24,0,count,21,wipro_brsr.pdf,
+complaints_wc,Wipro,2024-25,1043,count,21,wipro_brsr.pdf,
+complaints_wc,Wipro,2023-24,743,count,21,wipro_brsr.pdf,
+complaints_hs,Wipro,2024-25,630,count,21,wipro_brsr.pdf,
+complaints_hs,Wipro,2023-24,486,count,21,wipro_brsr.pdf,
+posh_complaints,Wipro,2024-25,195,count,26,wipro_brsr.pdf,"sexual harassment, all employees"
+posh_complaints,Wipro,2023-24,182,count,26,wipro_brsr.pdf,"sexual harassment, all employees"
+discrim_complaints,Wipro,2024-25,8,count,26,wipro_brsr.pdf,
+discrim_complaints,Wipro,2023-24,9,count,26,wipro_brsr.pdf,
+hr_training,Wipro,2024-25,82.22,%,25,wipro_brsr.pdf,total employees
+hr_training,Wipro,2023-24,80.43,%,25,wipro_brsr.pdf,total employees
+wages_female,Wipro,2024-25,25.92,%,26,wipro_brsr.pdf,
+wages_female,Wipro,2023-24,27.5,%,26,wipro_brsr.pdf,
+min_wage_equal,Wipro,2024-25,4.97,%,25,wipro_brsr.pdf,"source prints 4,97 for FY25"
+min_wage_equal,Wipro,2023-24,3.64,%,25,wipro_brsr.pdf,"source prints 4,97 for FY25"
+shareholder_complaints,Wipro,2024-25,678,count,5,wipro_brsr.pdf,
+shareholder_complaints,Wipro,2023-24,771,count,5,wipro_brsr.pdf,
+cobc_training,Wipro,2024-25,92.21,%,11,wipro_brsr.pdf,FY24 not reported
+days_payable,Wipro,2024-25,120.16,days,15,wipro_brsr.pdf,
+days_payable,Wipro,2023-24,126.72,days,15,wipro_brsr.pdf,
+rpt_purchases,Wipro,2024-25,0.3,%,15,wipro_brsr.pdf,boundary changed to consolidated
+rpt_purchases,Wipro,2023-24,30.89,%,15,wipro_brsr.pdf,boundary changed to consolidated
+msme_sourcing,Wipro,2024-25,3.99,%,39,wipro_brsr.pdf,
+msme_sourcing,Wipro,2023-24,4.79,%,39,wipro_brsr.pdf,
+india_sourcing,Wipro,2024-25,25.84,%,39,wipro_brsr.pdf,
+india_sourcing,Wipro,2023-24,28.13,%,39,wipro_brsr.pdf,
+jobs_metro,Wipro,2024-25,82.47,%,40,wipro_brsr.pdf,
+jobs_metro,Wipro,2023-24,81.26,%,40,wipro_brsr.pdf,
+rd_investment,Wipro,2024-25,33.15,%,16,wipro_brsr.pdf,
+rd_investment,Wipro,2023-24,38.48,%,16,wipro_brsr.pdf,
+capex_green,Wipro,2024-25,15,%,16,wipro_brsr.pdf,
+capex_green,Wipro,2023-24,37.21,%,16,wipro_brsr.pdf,
