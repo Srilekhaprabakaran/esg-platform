@@ -1,0 +1,44 @@
+{
+  "extraction": {
+    "ground_truth_rows": 103,
+    "value_found": 82,
+    "value_found_pct": 79.6,
+    "value_and_page_correct": 78,
+    "value_and_page_pct": 75.7,
+    "documents_not_ingested": [],
+    "per_document": {
+      "wipro_brsr.pdf": {
+        "total": 103,
+        "found": 82,
+        "page_ok": 78
+      }
+    },
+    "sample_misses": [
+      "emp_perm_total 2024-25 225306 (wipro_brsr.pdf p4)",
+      "emp_perm_total 2023-24 225381 (wipro_brsr.pdf p4)",
+      "emp_perm_female 2024-25 83666 (wipro_brsr.pdf p4)",
+      "emp_perm_female 2023-24 82595 (wipro_brsr.pdf p4)",
+      "emp_total 2024-25 235415 (wipro_brsr.pdf p4)",
+      "emp_total 2023-24 235931 (wipro_brsr.pdf p4)",
+      "emp_disabled 2024-25 2080 (wipro_brsr.pdf p4)",
+      "turnover_rate 2024-25 14.81 (wipro_brsr.pdf p4)",
+      "training_hs 2023-24 14.53 (wipro_brsr.pdf p19)",
+      "complaints_wc 2024-25 1043 (wipro_brsr.pdf p21)"
+    ]
+  },
+  "autofill": {
+    "questions_with_answers": 30,
+    "answered": 22,
+    "answered_pct": 73.3,
+    "questions_with_ground_truth": 28,
+    "autofill_correct": 20,
+    "autofill_accuracy_pct": 71.4,
+    "evidence_matches_ground_truth": 14,
+    "evidence_match_pct": 50.0,
+    "evidence_coverage_pct": 100.0,
+    "validation_pass_rate_pct": 100.0,
+    "questions_without_ground_truth": 2,
+    "of_those_answered": 0
+  },
+  "company": "Wipro"
+}

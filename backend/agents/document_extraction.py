@@ -30,6 +30,8 @@ KEY_RULES = [
 
 def metric_key(label):
     l = (label or "").lower()
+    if "intensity" in l or "per rupee" in l:
+        return "intensity"
     for key, pat in KEY_RULES:
         if re.search(pat, l):
             return key

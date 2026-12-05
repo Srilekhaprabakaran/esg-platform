@@ -41,7 +41,7 @@ def _build():
             print("[rag] embeddings unavailable, using BM25 only:", e)
 
 
-def search(query, fy=None, k=8, source_type=None):
+def search(query, fy=None, k=8, source_type=None, company=None):
     import numpy as np
     _build()
     rows = _STATE["rows"]
@@ -56,10 +56,12 @@ def search(query, fy=None, k=8, source_type=None):
         sem = _STATE["emb"] @ qv
         sem = (sem - sem.min()) / (sem.max() - sem.min() + 1e-9)
         score = 0.5 * bm + 0.5 * sem
-    order = np.argsort(-score)[:400]
+    order = np.argsort(-score)[:1500]
     hits, seen = [], {}
     for i in order:
         r = rows[i]
+        if company and not (r["filename"] or "").lower().startswith(company.lower()):
+            continue
         if fy and r["fy"] not in (fy, None):
             continue
         if source_type and r["source_type"] != source_type:

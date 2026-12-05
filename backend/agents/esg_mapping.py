@@ -60,6 +60,7 @@ class MapIn(BaseModel):
     fy: Optional[str] = None
     limit: Optional[int] = None
     k: int = 8
+    company: Optional[str] = None
 
 
 class MapOut(BaseModel):
@@ -96,7 +97,7 @@ class EsgMappingAgent(BaseAgent):
                 "INSERT INTO questions(questionnaire, sheet, row_ref, text, fy_hint) VALUES (?,?,?,?,?)",
                 (name, sheet, row, text, fy))
             res["questions"] += 1
-            cands = search(text, fy=fy, k=data.k)
+            cands = search(text, fy=fy, k=data.k, company=data.company or os.getenv("MAP_COMPANY") or None)
 
             status, value, unit, ev_ids, conf, why = "not_found", None, None, [], 0.0, "no candidate evidence"
             if cands:
@@ -111,7 +112,7 @@ class EsgMappingAgent(BaseAgent):
                 try:
                     raw = llm.chat([{"role": "system", "content": SYSTEM},
                                     {"role": "user", "content": user}],
-                                   run_id=run_id, json_mode=True)
+                                   run_id=run_id, json_mode=True, model=os.getenv("MAP_MODEL") or None)
                     try:
                         js = json.loads(raw)
                     except Exception:
@@ -158,7 +159,7 @@ class EsgMappingAgent(BaseAgent):
                 except Exception as e:
                     res["llm_errors"] += 1
                     why = "LLM error: %s" % str(e)[:200]
-                time.sleep(1.0)
+                time.sleep(float(os.getenv("MAP_SLEEP", "0.3")))
 
             db.execute(
                 "INSERT INTO answers(workflow_id, question_id, status, answer_value, answer_unit, "
