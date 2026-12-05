@@ -1,0 +1,2 @@
+factor_id,name,value,unit,gas_basis,publisher,source_url,year,version,retrieved_on,notes
+grid_in_avg,India grid weighted average emission factor (location-based),0.71,tCO2/MWh,CO2,"Central Electricity Authority (CEA), Ministry of Power, Government of India",https://cea.nic.in/api/cdm-report-version/view-pdf/en/78,2024-25,CEA-CO2-Baseline-v21.0,2026-12-05,Value left empty on purpose: enter from the weighted average table in the CEA user guide.
