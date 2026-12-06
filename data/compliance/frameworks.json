@@ -1,0 +1,61 @@
+{
+  "note": "Edit this file. applicable and material must be confirmed by the reporting entity. A max_value rule is optional and must come from the regulation or company policy.",
+  "framework": "BRSR (SEBI) Principle 6 - environment",
+  "requirements": [
+    {
+      "id": "P6-E1",
+      "requirement": "Total energy consumption",
+      "patterns": [
+        "total energy consumed"
+      ],
+      "applicable": true,
+      "material": true
+    },
+    {
+      "id": "P6-E2",
+      "requirement": "Scope 1 GHG emissions",
+      "patterns": [
+        "scope 1 emissions"
+      ],
+      "applicable": true,
+      "material": true
+    },
+    {
+      "id": "P6-E3",
+      "requirement": "Scope 2 GHG emissions",
+      "patterns": [
+        "scope 2 emissions"
+      ],
+      "applicable": true,
+      "material": true
+    },
+    {
+      "id": "P6-E4",
+      "requirement": "Water withdrawal",
+      "patterns": [
+        "water withdrawal"
+      ],
+      "applicable": true,
+      "material": true
+    },
+    {
+      "id": "P6-E5",
+      "requirement": "Waste generated",
+      "patterns": [
+        "total waste generated",
+        "plastic waste"
+      ],
+      "applicable": true,
+      "material": true
+    },
+    {
+      "id": "P6-L1",
+      "requirement": "Scope 3 GHG emissions",
+      "patterns": [
+        "scope 3 emissions"
+      ],
+      "applicable": true,
+      "material": false
+    }
+  ]
+}
