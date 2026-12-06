@@ -1,0 +1,133 @@
+"""HTTP API for the dashboard. It does no ESG logic itself: it starts and resumes workflows through
+backend.workflow.run_workflow and reads everything else from the database."""
+import glob
+import json
+import os
+import re
+import threading
+import time
+from typing import List, Optional
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from pydantic import BaseModel
+
+from backend.db import database as db
+from backend import agents as _agents  # noqa: F401  (registers the agents)
+from backend.agents.base import inject_failure
+from backend.agents.registry import AGENTS
+from backend.workflow import run_workflow
+
+UPLOAD_DIR = "data/uploads"
+MAX_UPLOAD_MB = 60
+DEFAULT_OBJECTIVE = "Produce a sourced ESG report and auto-fill the questionnaire"
+
+app = FastAPI(title="ESG Intelligence Platform API")
+_run_lock = threading.Lock()
+_current = {"thread": None}
+
+
+def rows(sql, params=()):
+    return [dict(r) for r in db.query(sql, params)]
+
+
+def _json(text, default):
+    try:
+        v = json.loads(text) if text else default
+        return v if v is not None else default
+    except Exception:  # noqa: BLE001
+        return default
+
+
+def parse_ids(text):
+    if not text:
+        return []
+    try:
+        v = json.loads(text)
+        return [int(x) for x in v] if isinstance(v, list) else [int(v)]
+    except Exception:  # noqa: BLE001
+        return [int(x) for x in re.findall(r"\d+", str(text))]
+
+
+@app.on_event("startup")
+def _startup():
+    db.init_db()
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "agents": len(AGENTS), "database": db.DB_PATH}
+
+
+@app.get("/agents")
+def list_agents():
+    out = []
+    for name, cls in AGENTS.items():
+        last = rows("SELECT status, ended_at FROM agent_runs WHERE agent_name=? ORDER BY id DESC LIMIT 1", (name,))
+        stats = rows("SELECT COUNT(*) AS runs, SUM(status='failed') AS failures FROM agent_runs WHERE agent_name=?",
+                     (name,))[0]
+        out.append({"name": name, "description": getattr(cls, "description", ""),
+                    "tools": ", ".join(getattr(cls, "tools", []) or []),
+                    "status": last[0]["status"] if last else "idle",
+                    "last_run": last[0]["ended_at"] if last else None,
+                    "runs": stats["runs"], "failures": stats["failures"] or 0,
+                    "max_retries": getattr(cls, "max_retries", None)})
+    return out
+
+
+@app.get("/workflows")
+def list_workflows(limit: int = 50):
+    return rows("SELECT id, objective, status, created_at, finished_at FROM workflows ORDER BY id DESC LIMIT ?",
+                (limit,))
+
+
+def _llm_totals(wid):
+    r = rows("SELECT COUNT(*) AS calls, COALESCE(SUM(prompt_tokens),0) AS prompt_tokens, "
+             "COALESCE(SUM(completion_tokens),0) AS completion_tokens, COALESCE(SUM(cost_usd),0) AS cost_usd "
+             "FROM llm_calls WHERE run_id IN (SELECT id FROM agent_runs WHERE workflow_id=?)", (wid,))[0]
+    return r
+
+
+def _normalise_results(state):
+    res = state.get("results") if isinstance(state.get("results"), dict) else {}
+    out = dict(res)
+    calc = out.get("calculation", out.get("calculations", []))
+    calc = [calc] if isinstance(calc, dict) else (calc or [])
+    out["calculation"] = [c if isinstance(c, dict) else {"name": str(c)} for c in calc]
+    conf = out.get("conflicts", [])
+    conf = [conf] if isinstance(conf, dict) else (conf or [])
+    fixed = []
+    for c in conf:
+        c = c if isinstance(c, dict) else {"reason": str(c)}
+        c.setdefault("reason", "conflict")
+        c.setdefault("values", [])
+        fixed.append(c)
+    out["conflicts"] = fixed
+    comp = out.get("compliance", [])
+    if isinstance(comp, dict):
+        comp = comp.get("results", [comp])
+    out["compliance"] = comp or []
+    return out
+
+
+@app.get("/workflows/{wid}")
+def get_workflow(wid: int):
+    r = rows("SELECT * FROM workflows WHERE id=?", (wid,))
+    if not r:
+        raise HTTPException(404, "Unknown workflow")
+    w = r[0]
+    state = _json(w.get("state_json"), {})
+    runs = rows("SELECT id, agent_name, attempt, status, duration_ms, started_at, ended_at, error "
+                "FROM agent_runs WHERE workflow_id=? ORDER BY id", (wid,))
+    plan = state.get("plan") or []
+    completed = state.get("completed") or state.get("done") or []
+    if not plan:                                     # fall back to what actually ran
+        for x in runs:
+            if x["agent_name"] not in plan:
+                plan.append(x["agent_name"])
+        completed = [a for a in plan if any(x["agent_name"] == a and x["status"] == "success" for x in runs)]
+    return {"id": w["id"], "objective": w["objective"], "status": w["status"],
+            "created_at": w["created_at"], "finished_at": w["finished_at"],
+            "last_completed_step": w.get("last_completed_step"),
+            "plan": plan, "completed": completed, "runs": runs,
+            "llm": _llm_totals(wid), "results": _normalise_results(state)}

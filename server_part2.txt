@@ -1,0 +1,102 @@
+class StartBody(BaseModel):
+    company: str = "wipro"
+    fy: str = "FY2024-25"
+    questionnaire: str = "data/questionnaire/esg_questionnaire.xlsx"
+    paths: List[str] = []
+    limit: Optional[int] = None
+    inject_failure: Optional[str] = None
+    objective: str = DEFAULT_OBJECTIVE
+
+
+def _busy():
+    t = _current["thread"]
+    return t is not None and t.is_alive()
+
+
+def _launch(target, args):
+    def runner():
+        try:
+            target(*args)
+        except Exception as exc:  # noqa: BLE001
+            print("workflow thread ended with error:", exc)
+    t = threading.Thread(target=runner, daemon=True)
+    _current["thread"] = t
+    t.start()
+
+
+@app.post("/workflows")
+def start_workflow(body: StartBody):
+    if _busy():
+        raise HTTPException(409, "A workflow is already running. Wait for it to finish.")
+    if body.inject_failure:
+        if body.inject_failure not in AGENTS:
+            raise HTTPException(400, "Unknown agent %r" % body.inject_failure)
+        inject_failure(body.inject_failure, AGENTS[body.inject_failure].max_retries + 1)
+    params = {"company": body.company, "fy": body.fy, "questionnaire": body.questionnaire,
+              "limit": body.limit, "paths": body.paths}
+    before = rows("SELECT COALESCE(MAX(id),0) AS m FROM workflows")[0]["m"]
+    _launch(run_workflow, (body.objective, params))
+    for _ in range(60):                              # wait up to 15 s for the workflow row to appear
+        time.sleep(0.25)
+        new = rows("SELECT id FROM workflows WHERE id>? ORDER BY id LIMIT 1", (before,))
+        if new:
+            return {"workflow_id": new[0]["id"], "status": "started"}
+    return {"workflow_id": None, "status": "started"}
+
+
+@app.post("/workflows/{wid}/resume")
+def resume_workflow(wid: int):
+    if not rows("SELECT 1 FROM workflows WHERE id=?", (wid,)):
+        raise HTTPException(404, "Unknown workflow")
+    if _busy():
+        raise HTTPException(409, "A workflow is already running. Wait for it to finish.")
+    _launch(run_workflow, (None, None, wid))        # same call as: check_workflow resume <id>
+    return {"workflow_id": wid, "status": "resuming"}
+
+
+@app.post("/upload")
+async def upload(file: UploadFile = File(...)):
+    name = os.path.basename(file.filename or "")
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", name)
+    if not name.lower().endswith((".pdf", ".xlsx", ".docx")):
+        raise HTTPException(400, "Only .pdf, .xlsx and .docx files are accepted")
+    data = await file.read()
+    if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
+        raise HTTPException(413, "File is larger than %d MB" % MAX_UPLOAD_MB)
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    path = os.path.join(UPLOAD_DIR, name).replace("\\", "/")
+    with open(path, "wb") as f:
+        f.write(data)
+    return {"path": path, "bytes": len(data)}
+
+
+def _evidence_for(ids):
+    out = {}
+    ids = sorted(set(ids))
+    for i in range(0, len(ids), 500):
+        chunk = ids[i:i + 500]
+        for r in rows("SELECT e.id, e.label, e.value, e.unit, e.fy, e.page, e.cell, e.boundary, "
+                      "d.filename FROM evidence e LEFT JOIN documents d ON d.id = e.document_id "
+                      "WHERE e.id IN (%s)" % ",".join("?" * len(chunk)), chunk):
+            out[r["id"]] = r
+    return out
+
+
+@app.get("/answers")
+def list_answers(limit: int = 200, workflow_id: Optional[int] = None):
+    if workflow_id is None:
+        m = rows("SELECT MAX(workflow_id) AS m FROM answers")[0]["m"]
+        workflow_id = m
+    base = ("SELECT a.id AS answer_id, a.workflow_id, a.status, a.answer_value, a.answer_text, a.answer_unit, "
+            "a.evidence_ids, a.confidence, a.reasoning, q.text AS question FROM answers a "
+            "JOIN questions q ON q.id = a.question_id ")
+    items = rows(base + ("WHERE a.workflow_id IS ? " if workflow_id is None else "WHERE a.workflow_id=? ") +
+                 "ORDER BY a.id LIMIT ?", (workflow_id, limit))
+    ev = _evidence_for([i for a in items for i in parse_ids(a["evidence_ids"])])
+    latest = {}
+    for r in rows("SELECT id, answer_id, reviewer, decision, comment, created_at FROM approvals ORDER BY id"):
+        latest[r["answer_id"]] = r
+    for a in items:
+        a["evidence"] = [ev[i] for i in parse_ids(a["evidence_ids"]) if i in ev]
+        a["approval"] = latest.get(a["answer_id"])
+    return items

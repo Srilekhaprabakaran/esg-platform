@@ -26,6 +26,11 @@ def _payload(step, params, state):
     c, fy = params["company"], params["fy"]
     r = state["results"]
     q = params.get("questionnaire")
+    if step == "web_search":
+        return {"query": params["web_query"], "max_results": 3}
+    if step == "web_scraping":
+        urls = params.get("web_urls") or [x["url"] for x in r.get("web_search", {}).get("results", [])]
+        return {"urls": urls, "company": c, "fy": fy}
     if step == "document_extraction":
         return {"paths": params["paths"], "company": c}
     if step == "esg_mapping":
@@ -64,7 +69,9 @@ def run_workflow(objective, params, resume_id=None):
         plan = get_agent("planner").run(wid, {
             "objective": objective,
             "has_documents": bool(params.get("paths")),
-            "has_questionnaire": bool(params.get("questionnaire"))})
+            "has_questionnaire": bool(params.get("questionnaire")),
+            "has_web_query": bool(params.get("web_query")),
+            "has_web_urls": bool(params.get("web_urls"))})
         state["plan_detail"] = plan["steps"]
         state["plan"] = [s["agent"] for s in plan["steps"]]
         state["results"]["planner"] = plan

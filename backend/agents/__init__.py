@@ -8,3 +8,4 @@ from backend.agents import compliance  # noqa: F401
 from backend.agents import planner  # noqa: F401
 from backend.agents import research  # noqa: F401
 from backend.agents import report_generation  # noqa: F401
+from backend.agents import web  # noqa: F401

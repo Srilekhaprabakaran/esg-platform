@@ -10,6 +10,8 @@ class PlanIn(BaseModel):
     objective: str
     has_documents: bool = False
     has_questionnaire: bool = False
+    has_web_query: bool = False
+    has_web_urls: bool = False
 
 
 class PlanOut(BaseModel):
@@ -29,6 +31,12 @@ class PlannerAgent(BaseAgent):
         if data.has_documents:
             s.append({"agent": "document_extraction",
                       "reason": "new documents were supplied, so their metrics are extracted and normalized first"})
+        if data.has_web_query:
+            s.append({"agent": "web_search",
+                      "reason": "search public sources for evidence the documents may lack"})
+        if data.has_web_query or data.has_web_urls:
+            s.append({"agent": "web_scraping",
+                      "reason": "scrape the pages (robots.txt and rate limits respected) as secondary evidence"})
         s.append({"agent": "research",
                   "reason": "identify required disclosures that still lack evidence"})
         if data.has_questionnaire:
