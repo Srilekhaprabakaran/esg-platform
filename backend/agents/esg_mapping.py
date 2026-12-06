@@ -83,6 +83,20 @@ class EsgMappingAgent(BaseAgent):
     def execute(self, data, run_id):
         name = os.path.basename(data.questionnaire_path)
         qs = load_questionnaire(data.questionnaire_path)
+        if os.getenv("MAP_GT_ONLY") == "1":
+            import csv
+
+            def _fy(v):
+                v = v.strip()
+                return v if v.upper().startswith("FY") else "FY" + v
+            who = (os.getenv("MAP_COMPANY") or "wipro").lower()
+            key = {(r["sheet"], int(r["excel_row"])): r for r in csv.DictReader(
+                open("data/questionnaire/questions_key.csv", encoding="utf-8-sig"))}
+            gt = {(g["metric_key"].strip(), _fy(g["fy"])) for g in csv.DictReader(
+                open("data/ground_truth/ground_truth.csv", encoding="utf-8-sig"))
+                if (g.get("company") or "").strip().lower() == who}
+            qs = [q for q in qs if key.get((q[0], q[1])) and
+                  (key[(q[0], q[1])]["metric_key"].strip(), _fy(key[(q[0], q[1])]["fy"])) in gt]
         if data.limit:
             qs = qs[:data.limit]
         db.execute("DELETE FROM answers WHERE question_id IN "

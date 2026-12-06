@@ -12,7 +12,7 @@ from backend.db import database as db
 MODEL_BIG = os.getenv("GROQ_MODEL_BIG", "llama-3.3-70b-versatile")
 MODEL_SMALL = os.getenv("GROQ_MODEL_SMALL", "llama-3.1-8b-instant")
 # USD per 1M tokens (input, output). Check Groq's pricing page and update.
-PRICE = {MODEL_BIG: (0.59, 0.79), MODEL_SMALL: (0.05, 0.08)}
+PRICE = {"openai/gpt-oss-120b": (0.15, 0.60), "openai/gpt-oss-20b": (0.075, 0.30)}
 _client = None
 
 
@@ -47,6 +47,9 @@ def chat(messages, run_id=None, model=None, json_mode=False, retries=3, temperat
             return r.choices[0].message.content
         except Exception as e:
             last = e
+            m = str(e).lower()
+            if "404" in m or "model_not_found" in m or "tokens per day" in m:
+                break
             db.execute(
                 "INSERT INTO llm_calls(run_id, model, latency_ms, retries, error) VALUES (?,?,?,?,?)",
                 (run_id, model, int((time.time() - t0) * 1000), attempt, str(e)[:500]))

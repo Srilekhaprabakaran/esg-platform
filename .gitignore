@@ -3,3 +3,5 @@ venv/
 __pycache__/
 *.db
 data/pdfs/infosys_esg.pdf
+
+*.bak
