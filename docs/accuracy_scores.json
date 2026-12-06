@@ -27,17 +27,17 @@
     ]
   },
   "autofill": {
-    "questions_with_answers": 30,
-    "answered": 22,
-    "answered_pct": 73.3,
-    "questions_with_ground_truth": 28,
-    "autofill_correct": 20,
-    "autofill_accuracy_pct": 71.4,
-    "evidence_matches_ground_truth": 14,
-    "evidence_match_pct": 50.0,
+    "questions_with_answers": 169,
+    "answered": 128,
+    "answered_pct": 75.7,
+    "questions_with_ground_truth": 169,
+    "autofill_correct": 91,
+    "autofill_accuracy_pct": 53.8,
+    "evidence_matches_ground_truth": 50,
+    "evidence_match_pct": 29.6,
     "evidence_coverage_pct": 100.0,
-    "validation_pass_rate_pct": 100.0,
-    "questions_without_ground_truth": 2,
+    "validation_pass_rate_pct": 83.6,
+    "questions_without_ground_truth": 0,
     "of_those_answered": 0
   },
   "company": "Wipro"
