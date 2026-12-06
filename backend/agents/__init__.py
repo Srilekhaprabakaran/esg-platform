@@ -5,3 +5,6 @@ from backend.agents import esg_mapping  # noqa: F401
 from backend.agents import calculation  # noqa: F401
 from backend.agents import verification  # noqa: F401
 from backend.agents import compliance  # noqa: F401
+from backend.agents import planner  # noqa: F401
+from backend.agents import research  # noqa: F401
+from backend.agents import report_generation  # noqa: F401
