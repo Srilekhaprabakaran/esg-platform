@@ -1,0 +1,22 @@
+{
+  "note": "Transcribed from the terminal output of backend.scoring after the full ground-truth run (mapping on openai/gpt-oss-20b, MAP_GT_ONLY=1). The answers table was later overwritten by smaller workflow runs.",
+  "extraction": {
+    "ground_truth_rows": 103,
+    "value_found": 82,
+    "value_found_pct": 79.6,
+    "value_and_page_correct": 78,
+    "value_and_page_pct": 75.7
+  },
+  "autofill": {
+    "questions_with_ground_truth": 169,
+    "answered": 128,
+    "answered_pct": 75.7,
+    "autofill_correct": 91,
+    "autofill_accuracy_pct": 53.8,
+    "evidence_matches_ground_truth": 50,
+    "evidence_match_pct": 29.6,
+    "evidence_coverage_pct": 100.0,
+    "validation_pass_rate_pct": 83.6
+  },
+  "company": "Wipro"
+}h
