@@ -1,0 +1,40 @@
+{
+  "sequential": {
+    "runs": 10,
+    "completed": 10,
+    "avg_s": 0.74,
+    "max_s": 1.37
+  },
+  "recovery": {
+    "research": {
+      "failed_as_expected": true,
+      "after_resume": "completed"
+    },
+    "calculation": {
+      "failed_as_expected": true,
+      "after_resume": "completed"
+    },
+    "verification": {
+      "failed_as_expected": true,
+      "after_resume": "completed"
+    },
+    "compliance": {
+      "failed_as_expected": true,
+      "after_resume": "completed"
+    },
+    "report_generation": {
+      "failed_as_expected": true,
+      "after_resume": "completed"
+    }
+  },
+  "concurrent": {
+    "threads": 4,
+    "results": [
+      "completed",
+      "completed",
+      "completed",
+      "completed"
+    ],
+    "wall_s": 2.78
+  }
+}
