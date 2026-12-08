@@ -1,4 +1,5 @@
-﻿
+from backend.agents.rag import search as rag_search
+
 """HTTP API for the dashboard. It does no ESG logic itself: it starts and resumes workflows through
 backend.workflow.run_workflow and reads everything else from the database."""
 
@@ -6,25 +7,52 @@ import glob
 import json
 import os
 import re
+import secrets
 import threading
 import time
 from typing import List, Optional
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
-from pydantic import BaseModel
+from fastapi import FastAPI, File, HTTPException, UploadFile, Depends, Header
+from pydantic import BaseModel, Field
 
 from backend.db import database as db
-from backend import agents as _agents  # noqa: F401
+from backend import agents as _agents
+from backend import llm  # noqa: F401
 from backend.agents.base import inject_failure
 from backend.agents.registry import AGENTS
 from backend.workflow import run_workflow
 
 
-UPLOAD_DIR = "data/uploads"
+UPLOAD_DIR = os.getenv("ESG_UPLOAD_DIR", "data/uploads")
 MAX_UPLOAD_MB = 60
 DEFAULT_OBJECTIVE = "Produce a sourced ESG report and auto-fill the questionnaire"
 
+
+
+def require_admin(x_admin_key: Optional[str] = Header(default=None, alias="X-Admin-Key")):
+    expected = os.getenv("ESG_ADMIN_KEY")
+    if not expected or not x_admin_key or not secrets.compare_digest(x_admin_key, expected):
+        raise HTTPException(status_code=401, detail="Admin authentication required")
+
 app = FastAPI(title="ESG Intelligence Platform API")
+
+from fastapi.middleware.cors import CORSMiddleware
+
+_allowed_origins = [
+    origin.strip()
+    for origin in os.getenv("FRONTEND_URL", "").split(",")
+    if origin.strip()
+]
+
+if _allowed_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "X-Admin-Key"],
+    )
+
 _run_lock = threading.Lock()
 _current = {"thread": None}
 
@@ -220,7 +248,7 @@ def _launch(target, args):
     t.start()
 
 
-@app.post("/workflows")
+@app.post("/workflows", dependencies=[Depends(require_admin)])
 def start_workflow(body: StartBody):
     if _busy():
         raise HTTPException(
@@ -267,7 +295,7 @@ def start_workflow(body: StartBody):
     return {"workflow_id": None, "status": "started"}
 
 
-@app.post("/workflows/{wid}/resume")
+@app.post("/workflows/{wid}/resume", dependencies=[Depends(require_admin)])
 def resume_workflow(wid: int):
     if not rows("SELECT 1 FROM workflows WHERE id=?", (wid,)):
         raise HTTPException(404, "Unknown workflow")
@@ -543,3 +571,339 @@ def scores():
         status_code=404,
         detail="No score report found. Run: python -m backend.scoring"
     )
+
+
+class PublicAskBody(BaseModel):
+    company: str = Field(min_length=1, max_length=150)
+    fy: str = Field(min_length=1, max_length=30)
+    question: str = Field(min_length=5, max_length=2000)
+    boundary: Optional[str] = None
+
+
+@app.post("/public/ask")
+def public_ask(body: PublicAskBody):
+    """Answer ESG questions using company, year and boundary-verified evidence."""
+
+    company = body.company.strip()
+    fy = body.fy.strip()
+    question = body.question.strip()
+    boundary = (body.boundary or "").strip() or None
+
+    if boundary and boundary.lower() not in ("standalone", "consolidated"):
+        raise HTTPException(
+            status_code=400,
+            detail="Boundary must be Standalone or Consolidated."
+        )
+
+    # Retrieve relevant evidence IDs.
+    try:
+        candidates = rag_search(
+            question,
+            company=company,
+            fy=fy,
+            boundary=boundary,
+            k=100
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Evidence retrieval failed: " + str(exc)
+        )
+
+    candidate_ids = []
+    for item in candidates or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            evidence_id = int(item.get("id"))
+            if evidence_id not in candidate_ids:
+                candidate_ids.append(evidence_id)
+        except (TypeError, ValueError):
+            continue
+
+    if not candidate_ids:
+        return {
+            "status": "insufficient_evidence",
+            "company": company,
+            "fy": fy,
+            "boundary": boundary,
+            "question": question,
+            "answer": "No relevant evidence was found for this question.",
+            "confidence": 0.0,
+            "reasoning": "Evidence retrieval returned no valid records.",
+            "sources": []
+        }
+
+    # Verify all retrieved records against the database.
+    placeholders = ",".join("?" for _ in candidate_ids)
+
+    sql = f"""
+        SELECT
+            e.id,
+            e.metric_key,
+            e.label,
+            e.value,
+            e.unit,
+            e.fy,
+            e.boundary,
+            e.facility,
+            e.page,
+            e.cell,
+            e.confidence,
+            e.snippet,
+            d.filename,
+            LOWER(TRIM(d.company)) AS company
+        FROM evidence e
+        JOIN documents d ON d.id = e.document_id
+        WHERE e.id IN ({placeholders})
+          AND LOWER(TRIM(d.company)) = LOWER(TRIM(?))
+          AND TRIM(e.fy) = ?
+          AND e.value IS NOT NULL
+          AND (
+              ? IS NULL
+              OR LOWER(TRIM(e.boundary)) = LOWER(TRIM(?))
+          )
+    """
+
+    try:
+        verified_rows = rows(
+            sql,
+            tuple(candidate_ids) + (company, fy, boundary, boundary)
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Evidence verification failed: " + str(exc)
+        )
+
+    verified_by_id = {
+        int(item["id"]): item
+        for item in verified_rows
+    }
+
+    # Preserve RAG relevance order, but use database-verified records.
+    evidence = [
+        verified_by_id[eid]
+        for eid in candidate_ids
+        if eid in verified_by_id
+    ]
+
+    if not evidence:
+        return {
+            "status": "insufficient_evidence",
+            "company": company,
+            "fy": fy,
+            "boundary": boundary,
+            "question": question,
+            "answer": "No verified evidence matches the selected company, year and reporting boundary.",
+            "confidence": 0.0,
+            "reasoning": "Database verification rejected the retrieved records.",
+            "sources": []
+        }
+
+    # Never combine Standalone and Consolidated evidence.
+    found_boundaries = {
+        str(item["boundary"]).strip().lower()
+        for item in evidence
+        if item.get("boundary")
+    }
+
+    if not boundary and len(found_boundaries) > 1:
+        return {
+            "status": "boundary_required",
+            "company": company,
+            "fy": fy,
+            "boundary": None,
+            "question": question,
+            "answer": "Both Standalone and Consolidated evidence are available. Please select the reporting boundary.",
+            "confidence": 0.0,
+            "reasoning": "Different reporting boundaries must be evaluated separately.",
+            "sources": []
+        }
+
+    # Include verified evidence in the model prompt.
+    evidence_lines = []
+
+    for item in evidence:
+        evidence_lines.append(
+            "Evidence ID: {id}\n"
+            "Metric label: {label}\n"
+            "Metric key: {key}\n"
+            "Value: {value}\n"
+            "Unit: {unit}\n"
+            "Financial year: {fy}\n"
+            "Reporting boundary: {boundary}\n"
+            "Source: {filename}\n"
+            "Page: {page}".format(
+                id=item["id"],
+                label=item.get("label") or "",
+                key=(
+                    "water_consumption"
+                    if "water consumption" in (item.get("label") or "").lower()
+                    else item.get("metric_key") or ""
+                ),
+                value=item.get("value"),
+                unit=item.get("unit") or "Not specified",
+                fy=item.get("fy"),
+                boundary=item.get("boundary") or "Not specified",
+                filename=item.get("filename") or "",
+                page=item.get("page") or "Not specified"
+            )
+        )
+
+    system_prompt = """
+You are an ESG evidence analyst.
+
+Answer only from the supplied verified evidence.
+
+STRICT RULES:
+1. Never invent numerical values, units, years or citations.
+2. Use only supplied evidence IDs.
+3. Never mix Standalone and Consolidated records.
+4. Water consumption and water withdrawal are DIFFERENT metrics.
+   Never use a water withdrawal value to answer a water consumption question.
+5. Match the metric label to the exact meaning of the user's question.
+11. When a verified metric label explicitly says water consumption,
+    treat it as water consumption even if the stored metric key is mislabeled.
+6. Do not call different metrics conflicting evidence.
+7. Only report conflicting_evidence when the SAME metric,
+   same financial year, same unit and same reporting boundary
+   have genuinely inconsistent values.
+8. If the requested metric is not supported, use insufficient_evidence.
+9. Include the reporting boundary in the answer.
+10. Return valid JSON only.
+
+Return this JSON structure:
+{
+  "status": "answered",
+  "answer": "Evidence-based answer",
+  "evidence_ids": [123],
+  "confidence": 0.9,
+  "reasoning": "Brief explanation"
+}
+
+Allowed statuses:
+answered
+insufficient_evidence
+conflicting_evidence
+"""
+
+    user_prompt = (
+        "Company: " + company + "\n"
+        "Financial year: " + fy + "\n"
+        "Reporting boundary: " + (boundary or "Not specified") + "\n"
+        "Question: " + question + "\n\n"
+        "Verified evidence:\n\n"
+        + "\n\n".join(evidence_lines)
+    )
+
+    try:
+        raw_result = llm.chat(
+            [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            json_mode=True,
+            temperature=0.0
+        )
+
+        result = json.loads(raw_result)
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="ESG answer generation failed: " + str(exc)
+        )
+
+    if not isinstance(result, dict):
+        raise HTTPException(
+            status_code=502,
+            detail="Invalid response from the answer service."
+        )
+
+    status = str(result.get("status") or "insufficient_evidence").strip()
+
+    if status not in (
+        "answered",
+        "insufficient_evidence",
+        "conflicting_evidence"
+    ):
+        status = "insufficient_evidence"
+
+    # Validate every model-selected evidence ID.
+    selected_ids = []
+    allowed_ids = {int(item["id"]) for item in evidence}
+
+    raw_ids = result.get("evidence_ids", [])
+    if not isinstance(raw_ids, list):
+        raw_ids = []
+
+    for value in raw_ids:
+        try:
+            eid = int(value)
+        except (TypeError, ValueError):
+            continue
+
+        if eid in allowed_ids and eid not in selected_ids:
+            selected_ids.append(eid)
+
+    if status == "answered" and not selected_ids:
+        status = "insufficient_evidence"
+
+    if status == "conflicting_evidence" and len(selected_ids) < 2:
+        status = "insufficient_evidence"
+
+    try:
+        confidence = max(
+            0.0,
+            min(1.0, float(result.get("confidence", 0.0)))
+        )
+    except (TypeError, ValueError):
+        confidence = 0.0
+
+    answer = str(result.get("answer") or "").strip()
+    reasoning = str(result.get("reasoning") or "").strip()
+
+    if status == "insufficient_evidence":
+        answer = (
+            "Insufficient evidence: the supplied report records "
+            "do not establish a reliable answer to this question."
+        )
+        confidence = 0.0
+
+    # Source information comes directly from verified database records.
+    verified_by_id = {
+        int(item["id"]): item
+        for item in evidence
+    }
+
+    sources = []
+
+    for eid in selected_ids:
+        item = verified_by_id[eid]
+
+        sources.append({
+            "evidence_id": eid,
+            "metric": item.get("label"),
+            "metric_key": item.get("metric_key"),
+            "value": item.get("value"),
+            "unit": item.get("unit"),
+            "financial_year": item.get("fy"),
+            "boundary": item.get("boundary"),
+            "filename": item.get("filename"),
+            "page": item.get("page"),
+            "cell": item.get("cell"),
+            "confidence": item.get("confidence")
+        })
+
+    return {
+        "status": status,
+        "company": company,
+        "fy": fy,
+        "boundary": boundary,
+        "question": question,
+        "answer": answer,
+        "confidence": confidence,
+        "reasoning": reasoning,
+        "sources": sources
+    }

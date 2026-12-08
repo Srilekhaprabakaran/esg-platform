@@ -1,4 +1,5 @@
 
+
 import hashlib
 import os
 import re
@@ -10,6 +11,7 @@ from backend.db import database as db
 from backend.extraction.engine import extract
 from .base import BaseAgent, audit
 from .registry import register
+
 
 KEY_RULES = [
     ("scope1", r"scope\s*1|direct\s+(ghg\s+)?emission"),
@@ -30,39 +32,39 @@ KEY_RULES = [
 
 
 def metric_key(label):
-    l = (label or "").lower()
+    label = (label or "").lower()
 
-    if "intensity" in l or "per rupee" in l:
+    if "intensity" in label or "per rupee" in label:
         return "intensity"
 
-    for key, pat in KEY_RULES:
-        if re.search(pat, l):
+    for key, pattern in KEY_RULES:
+        if re.search(pattern, label):
             return key
 
     return None
 
 
-def _page(loc):
-    m = re.match(r"p(\d+)", loc or "")
-    return int(m.group(1)) if m else None
+def _page(location):
+    match = re.match(r"p(\d+)", location or "")
+    return int(match.group(1)) if match else None
 
 
-def _cell(loc):
+def _cell(location):
     return (
-        loc
-        if loc and ("!" in loc or loc.startswith(("table", "para")))
+        location
+        if location and ("!" in location or location.startswith(("table", "para")))
         else None
     )
 
 
 def _sha(path):
-    h = hashlib.sha256()
+    digest = hashlib.sha256()
 
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
+    with open(path, "rb") as file:
+        for chunk in iter(lambda: file.read(1 << 20), b""):
+            digest.update(chunk)
 
-    return h.hexdigest()
+    return digest.hexdigest()
 
 
 def _document_sha(raw_sha, company, fy):
@@ -78,14 +80,18 @@ def _document_sha(raw_sha, company, fy):
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def _chash(key, label, value, unit, fy):
+def _chash(key, label, value, unit, fy, boundary=None):
     norm = re.sub(
         r"\W+", " ", (key or label or "").lower()
     ).strip()
 
-    return hashlib.sha1(
-        f"{norm}|{value}|{unit}|{fy}".encode()
-    ).hexdigest()
+    boundary_key = (boundary or "unknown").strip().lower()
+
+    content = (
+        f"{norm}|{value}|{unit}|{fy}|{boundary_key}"
+    )
+
+    return hashlib.sha1(content.encode("utf-8")).hexdigest()
 
 
 class ExtractIn(BaseModel):
@@ -114,7 +120,8 @@ class DocumentExtractionAgent(BaseAgent):
     output_model = ExtractOut
 
     def execute(self, data, run_id):
-        docs, warnings = [], []
+        docs = []
+        warnings = []
 
         total = 0
         keyed = 0
@@ -126,6 +133,26 @@ class DocumentExtractionAgent(BaseAgent):
                 warnings.append("missing file: %s" % path)
                 continue
 
+            filename = os.path.basename(path)
+            ext = os.path.splitext(path)[1].lower().lstrip(".")
+
+            # Extract BEFORE changing any existing database records.
+            try:
+                metrics = extract(path)
+            except Exception as exc:
+                warnings.append(
+                    "%s: extraction failed: %s" % (filename, str(exc))
+                )
+                continue
+
+            # Never delete existing evidence when extraction returns nothing.
+            if not metrics:
+                warnings.append(
+                    "%s: no metrics found; existing evidence was preserved"
+                    % filename
+                )
+                continue
+
             raw_sha = _sha(path)
 
             sha = _document_sha(
@@ -134,16 +161,12 @@ class DocumentExtractionAgent(BaseAgent):
                 data.fy
             )
 
-            ext = os.path.splitext(path)[1].lower().lstrip(".")
-            filename = os.path.basename(path)
-
             existing = db.query(
                 "SELECT id FROM documents WHERE sha256 = ?",
                 (sha,)
             )
 
             if existing:
-
                 doc_id = existing[0]["id"]
 
                 db.execute(
@@ -162,13 +185,7 @@ class DocumentExtractionAgent(BaseAgent):
                     )
                 )
 
-                db.execute(
-                    "DELETE FROM evidence WHERE document_id=?",
-                    (doc_id,)
-                )
-
             else:
-
                 doc_id = db.execute(
                     "INSERT INTO documents("
                     "filename, path, doc_type, company, fy, sha256, "
@@ -186,46 +203,60 @@ class DocumentExtractionAgent(BaseAgent):
                     )
                 )
 
-            metrics = extract(path)
-
-            if not metrics:
-                warnings.append(
-                    "%s: no metrics found (scan without OCR?)" % filename
-                )
-
             rows = []
 
-            for m in metrics:
+            for metric in metrics:
+                key = metric_key(metric.label)
+                fy = metric.year or data.fy
 
-                key = metric_key(m.label)
-                fy = m.year or data.fy
+                # Preserve the boundary detected by the extraction engine.
+                boundary = getattr(metric, "boundary", None)
+
+                content_hash = _chash(
+                    key,
+                    metric.label,
+                    metric.value,
+                    metric.unit,
+                    fy,
+                    boundary
+                )
 
                 rows.append((
                     doc_id,
                     key,
-                    m.label[:300],
-                    m.value,
+                    (metric.label or "")[:300],
+                    metric.value,
                     None,
-                    m.unit,
+                    metric.unit,
                     fy,
-                    m.facility,
-                    None,
-                    _page(m.location),
-                    _cell(m.location),
-                    m.confidence,
+                    metric.facility,
+                    boundary,
+                    _page(metric.location),
+                    _cell(metric.location),
+                    metric.confidence,
                     data.source_type,
                     "actual",
-                    _chash(key, m.label, m.value, m.unit, fy),
-                    (m.raw or "")[:500],
+                    content_hash,
+                    (metric.raw or "")[:500],
                     run_id
                 ))
 
                 keyed += 1 if key else 0
-                hidden += 1 if m.hidden else 0
+                hidden += 1 if metric.hidden else 0
 
+            # Delete and replace evidence in one transaction.
+            # If insertion fails, the old evidence is restored by rollback.
             conn = db.get_conn()
 
             try:
+                conn.execute("BEGIN")
+
+                if existing:
+                    conn.execute(
+                        "DELETE FROM evidence WHERE document_id=?",
+                        (doc_id,)
+                    )
+
                 conn.executemany(
                     "INSERT INTO evidence("
                     "document_id, metric_key, label, value, value_text, "
@@ -237,6 +268,10 @@ class DocumentExtractionAgent(BaseAgent):
                 )
 
                 conn.commit()
+
+            except Exception:
+                conn.rollback()
+                raise
 
             finally:
                 conn.close()
@@ -263,19 +298,23 @@ class DocumentExtractionAgent(BaseAgent):
                 }
             )
 
-        dup = db.query(
+        duplicate_result = db.query(
             "SELECT COUNT(*) c FROM ("
             "SELECT content_hash FROM evidence "
             "GROUP BY content_hash "
             "HAVING COUNT(DISTINCT document_id) > 1"
             ")"
-        )[0]["c"]
+        )
+
+        duplicate_hashes = (
+            duplicate_result[0]["c"] if duplicate_result else 0
+        )
 
         return {
             "documents": docs,
             "total_metrics": total,
             "keyed_metrics": keyed,
             "hidden_sheet_metrics": hidden,
-            "duplicate_hashes": dup,
+            "duplicate_hashes": duplicate_hashes,
             "warnings": warnings
         }

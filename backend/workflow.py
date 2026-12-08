@@ -41,7 +41,8 @@ def _payload(step, params, state, workflow_id=None):
     if step == "document_extraction":
         return {
             "paths": params.get("paths", []),
-            "company": company
+            "company": company,
+            "fy": fy
         }
 
     if step == "esg_mapping":

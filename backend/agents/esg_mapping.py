@@ -1,5 +1,4 @@
 
-
 import csv
 import json
 import os
@@ -33,6 +32,19 @@ def load_questionnaire(path):
     wb = openpyxl.load_workbook(path, data_only=True)
     out = []
 
+    excluded_headers = {
+        "information requested",
+        "disclosure question",
+        "question",
+        "questions",
+        "query",
+        "reply",
+        "response",
+        "answer",
+        "answers",
+        "evidence",
+    }
+
     try:
         for ws in wb.worksheets:
             if ws.sheet_state != "visible":
@@ -46,10 +58,11 @@ def load_questionnaire(path):
 
             for ci in range(ncols):
                 lens = [
-                    len(r[ci].value)
+                    len(r[ci].value.strip())
                     for r in rows[1:]
                     if ci < len(r)
                     and isinstance(r[ci].value, str)
+                    and r[ci].value.strip()
                 ]
 
                 if lens:
@@ -64,15 +77,23 @@ def load_questionnaire(path):
             for r in rows[1:]:
                 v = r[best].value if best < len(r) else None
 
-                if isinstance(v, str) and len(v.strip()) >= 12:
-                    out.append(
-                        (ws.title, r[best].row, v.strip())
-                    )
+                if not isinstance(v, str):
+                    continue
+
+                text = v.strip()
+
+                if len(text) < 12:
+                    continue
+
+                if text.casefold() in excluded_headers:
+                    continue
+
+                out.append((ws.title, r[best].row, text))
+
     finally:
         wb.close()
 
     return out
-
 
 def _jacc(a, b):
     A = set(_tok(a or ""))
@@ -99,13 +120,9 @@ def _normalize_fy(value):
         return ""
 
     if value.upper().startswith("FY"):
-        return value.upper()
+        return value
 
     return "FY" + value
-
-
-def _normalize_unit(value):
-    return " ".join((value or "").strip().lower().split())
 
 
 def _confidence(value):
@@ -115,103 +132,6 @@ def _confidence(value):
         return 0.0
 
     return max(0.0, min(1.0, result))
-
-
-def _number(value):
-    try:
-        if value is None:
-            return None
-        return float(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _source_location(item):
-    page = item.get("page")
-    cell = item.get("cell")
-
-    page = str(page).strip() if page is not None else ""
-    cell = str(cell).strip().upper() if cell is not None else ""
-
-    return page, cell
-
-
-def _different_source_location(first, second):
-    """
-    Treat different documents as independent sources.
-    Within one document, require known and different page/cell locations.
-    """
-
-    first_doc = first.get("document_id")
-    second_doc = second.get("document_id")
-
-    if first_doc != second_doc:
-        return True
-
-    first_location = _source_location(first)
-    second_location = _source_location(second)
-
-    if not any(first_location) or not any(second_location):
-        return False
-
-    return first_location != second_location
-
-
-def _find_conflicts(chosen, candidates):
-    clashes = []
-    seen_ids = {chosen.get("id")}
-
-    chosen_metric = (chosen.get("metric_key") or "").strip().lower()
-    chosen_fy = _normalize_fy(chosen.get("fy"))
-    chosen_unit = _normalize_unit(chosen.get("unit"))
-    chosen_value = _number(chosen.get("value"))
-
-    if not chosen_metric or not chosen_fy or chosen_value is None:
-        return clashes
-
-    for candidate in candidates:
-        candidate_id = candidate.get("id")
-
-        if candidate_id in seen_ids:
-            continue
-
-        candidate_metric = (
-            candidate.get("metric_key") or ""
-        ).strip().lower()
-
-        if candidate_metric != chosen_metric:
-            continue
-
-        if _normalize_fy(candidate.get("fy")) != chosen_fy:
-            continue
-
-        if _normalize_unit(candidate.get("unit")) != chosen_unit:
-            continue
-
-        if _jacc(
-            candidate.get("label"),
-            chosen.get("label"),
-        ) < 0.6:
-            continue
-
-        if not _different_source_location(chosen, candidate):
-            continue
-
-        candidate_value = _number(candidate.get("value"))
-
-        if candidate_value is None:
-            continue
-
-        difference = (
-            abs(candidate_value - chosen_value)
-            / max(abs(candidate_value), abs(chosen_value), 1e-9)
-        )
-
-        if difference > 0.01:
-            clashes.append(candidate)
-            seen_ids.add(candidate_id)
-
-    return clashes
 
 
 class MapIn(BaseModel):
@@ -236,7 +156,7 @@ class EsgMappingAgent(BaseAgent):
     name = "esg_mapping"
     description = (
         "Maps questionnaire questions to company-specific ESG evidence "
-        "with source references and location-aware conflict detection"
+        "with source references"
     )
     tools = ["llm", "retrieval"]
     input_model = MapIn
@@ -319,12 +239,8 @@ class EsgMappingAgent(BaseAgent):
                 q for q in qs
                 if key.get((q[0], q[1]))
                 and (
-                    (
-                        key[(q[0], q[1])].get("metric_key") or ""
-                    ).strip(),
-                    _normalize_fy(
-                        key[(q[0], q[1])].get("fy")
-                    )
+                    (key[(q[0], q[1])].get("metric_key") or "").strip(),
+                    _normalize_fy(key[(q[0], q[1])].get("fy"))
                 ) in gt
             ]
 
@@ -349,6 +265,7 @@ class EsgMappingAgent(BaseAgent):
                 else data.fy
             )
 
+            # Store each question with its company.
             qid = db.execute(
                 "INSERT INTO questions "
                 "(questionnaire, sheet, row_ref, text, fy_hint, company) "
@@ -365,6 +282,7 @@ class EsgMappingAgent(BaseAgent):
 
             res["questions"] += 1
 
+            # Retrieval is restricted to the selected company.
             cands = search(
                 text,
                 fy=fy,
@@ -467,8 +385,37 @@ class EsgMappingAgent(BaseAgent):
                         )
 
                         ev_ids = [chosen["id"]]
+                        clash = []
 
-                        clash = _find_conflicts(chosen, cands)
+                        if chosen.get("metric_key"):
+                            for c in cands:
+                                if (
+                                    c["id"] != chosen["id"]
+                                    and c.get("metric_key")
+                                    == chosen.get("metric_key")
+                                    and c.get("fy") == chosen.get("fy")
+                                    and c.get("document_id")
+                                    != chosen.get("document_id")
+                                    and c.get("unit")
+                                    == chosen.get("unit")
+                                    and _jacc(
+                                        c.get("label"),
+                                        chosen.get("label"),
+                                    ) >= 0.6
+                                ):
+                                    a = c.get("value")
+                                    b = chosen.get("value")
+
+                                    if a is None or b is None:
+                                        continue
+
+                                    difference = (
+                                        abs(a - b)
+                                        / max(abs(a), abs(b), 1e-9)
+                                    )
+
+                                    if difference > 0.01:
+                                        clash.append(c)
 
                         if clash:
                             status = "conflict"
@@ -478,19 +425,17 @@ class EsgMappingAgent(BaseAgent):
                                 + [c["id"] for c in clash]
                             )
 
-                            vals = []
-
-                            for c in [chosen] + clash:
-                                vals.append({
+                            vals = [
+                                {
                                     "evidence_id": c["id"],
-                                    "value": c.get("value"),
+                                    "value": c["value"],
                                     "unit": c.get("unit"),
                                     "source": c.get("filename"),
-                                    "document_id": c.get("document_id"),
-                                    "page": c.get("page"),
-                                    "cell": c.get("cell"),
-                                })
+                                }
+                                for c in [chosen] + clash
+                            ]
 
+                            # Store conflict under its company and workflow.
                             db.execute(
                                 "INSERT INTO conflicts "
                                 "(workflow_id, metric_key, fy, values_json, "
@@ -502,15 +447,13 @@ class EsgMappingAgent(BaseAgent):
                                     chosen.get("fy"),
                                     json.dumps(vals),
                                     "Different values for the same metric "
-                                    "and year at different source documents "
-                                    "or page/cell locations",
+                                    "and year across documents",
                                     company,
                                 )
                             )
 
                             why = (
-                                "Conflicting values found at different "
-                                "source documents or locations; "
+                                "Conflicting values across documents; "
                                 "needs review. " + why
                             )
 
@@ -541,6 +484,8 @@ class EsgMappingAgent(BaseAgent):
                     )
                 )
 
+            # Keep previous workflow answers and approval history.
+            # Each new workflow receives its own answer records.
             db.execute(
                 "INSERT INTO answers "
                 "(workflow_id, question_id, status, answer_value, "
@@ -566,6 +511,7 @@ class EsgMappingAgent(BaseAgent):
             else:
                 res["not_found"] += 1
 
+        # Audit under the actual workflow.
         audit(
             workflow_id,
             self.name,

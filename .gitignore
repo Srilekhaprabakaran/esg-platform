@@ -5,3 +5,5 @@ __pycache__/
 data/pdfs/infosys_esg.pdf
 
 *.bak
+
+data/uploads/

@@ -1,0 +1,37 @@
+﻿services:
+  - type: web
+    name: esg-platform-api
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn backend.server:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    disk:
+      name: esg-platform-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: ESG_DB
+        value: /var/data/esg.db
+      - key: ESG_UPLOAD_DIR
+        value: /var/data/uploads
+      - key: FRONTEND_URL
+        value: https://esg-platform-dashboard.onrender.com
+      - key: ESG_ADMIN_KEY
+        generateValue: true
+      - key: GROQ_API_KEY
+        sync: false
+
+  - type: web
+    name: esg-platform-dashboard
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: streamlit run frontend/dashboard.py --server.address 0.0.0.0 --server.port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: API_URL
+        value: https://esg-platform-api.onrender.com
